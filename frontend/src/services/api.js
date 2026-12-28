@@ -1,6 +1,11 @@
+
 import axios from "axios";
 
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "/api";
+const API_BASE_URL =
+  import.meta.env.VITE_API_BASE_URL ||
+  "https://velora-market.onrender.com/api";
+
+const BACKEND_URL = API_BASE_URL.replace(/\/api\/?$/, "");
 
 export const api = axios.create({
   baseURL: API_BASE_URL,
@@ -9,7 +14,6 @@ export const api = axios.create({
   },
 });
 
-// Separate Axios instance used EXCLUSIVELY for admin API calls with Admin JWT tokens
 export const adminHttp = axios.create({
   baseURL: API_BASE_URL,
   headers: {
@@ -30,9 +34,11 @@ adminHttp.interceptors.request.use((config) => {
       config.headers.Authorization = `Bearer ${token}`;
     }
   }
+
   if (config.data instanceof FormData) {
     delete config.headers["Content-Type"];
   }
+
   return config;
 });
 
@@ -41,9 +47,11 @@ adminHttp.interceptors.response.use(
   (error) => {
     const url = error.config?.url || "";
     const isAdminLogin = url.includes("/admin/login");
+
     if (error.response?.status === 401 && !isAdminLogin) {
       window.dispatchEvent(new Event("velora:admin-auth-expired"));
     }
+
     return Promise.reject(error);
   }
 );
@@ -59,16 +67,24 @@ export function getStoredToken() {
 }
 
 export function setStoredToken(token) {
-  if (!token) localStorage.removeItem(TOKEN_KEY);
-  else localStorage.setItem(TOKEN_KEY, token);
+  if (!token) {
+    localStorage.removeItem(TOKEN_KEY);
+  } else {
+    localStorage.setItem(TOKEN_KEY, token);
+  }
 }
 
-export function extractErrorMessage(err, fallback = "Something went wrong. Please try again.") {
+export function extractErrorMessage(
+  err,
+  fallback = "Something went wrong. Please try again."
+) {
   const data = err?.response?.data;
+
   if (!data) return err?.message || fallback;
   if (typeof data === "string") return data;
   if (data.error) return data.error;
   if (data.message) return data.message;
+
   return fallback;
 }
 
@@ -76,20 +92,34 @@ export function formatCurrency(value) {
   return `$${Number(value || 0).toFixed(2)}`;
 }
 
+// Convert relative image paths into Render backend URLs
 export function resolveImageUrl(url) {
   if (!url) return "";
-  if (url.startsWith("http://") || url.startsWith("https://")) return url;
-  return url.startsWith("/") ? url : `/${url}`;
+
+  if (
+    url.startsWith("http://") ||
+    url.startsWith("https://") ||
+    url.startsWith("data:")
+  ) {
+    return url;
+  }
+
+  const cleanPath = url.startsWith("/") ? url : `/${url}`;
+
+  return `${BACKEND_URL}${cleanPath}`;
 }
 
 api.interceptors.request.use((config) => {
   const token = getStoredToken();
+
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
   }
+
   if (config.data instanceof FormData) {
     delete config.headers["Content-Type"];
   }
+
   return config;
 });
 
@@ -104,6 +134,7 @@ api.interceptors.response.use(
       setStoredToken(null);
       window.dispatchEvent(new Event("velora:auth-expired"));
     }
+
     return Promise.reject(error);
   }
 );
@@ -137,16 +168,19 @@ export const storeAPI = {
   getProduct: (id) => api.get(`/products/${id}`),
   getFoodCategories: () => api.get("/food/categories"),
   getRestaurants: (params) => api.get("/restaurants", { params }),
-  getRestaurantMenu: (id, params) => api.get(`/restaurants/${id}/menu`, { params }),
+  getRestaurantMenu: (id, params) =>
+    api.get(`/restaurants/${id}/menu`, { params }),
   getFoodItems: (params) => api.get("/food", { params }),
 };
 
 export const cartAPI = {
   getCart: () => api.get("/cart"),
   addItem: (payload) => api.post("/cart/add", payload),
-  updateItem: (itemId, quantity) => api.put("/cart/update", { id: itemId, quantity }),
+  updateItem: (itemId, quantity) =>
+    api.put("/cart/update", { id: itemId, quantity }),
   removeItem: (itemId) => api.delete(`/cart/remove/${itemId}`),
-  clear: (type = "all") => api.delete("/cart/clear", { params: { type } }),
+  clear: (type = "all") =>
+    api.delete("/cart/clear", { params: { type } }),
 };
 
 export const orderAPI = {
@@ -161,39 +195,58 @@ export const adminAPI = {
   logout: () => adminHttp.post("/admin/logout"),
   verifyMe: (accessToken) =>
     adminHttp.get("/admin/me", {
-      headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
+      headers: accessToken
+        ? { Authorization: `Bearer ${accessToken}` }
+        : {},
     }),
   getStats: () => adminHttp.get("/admin/dashboard"),
-  // Products
+
   listProducts: (params) =>
-    adminHttp.get("/products", { params: { ...params, include_hidden: "true" } }),
+    adminHttp.get("/products", {
+      params: { ...params, include_hidden: "true" },
+    }),
   createProduct: (data) => adminHttp.post("/products", data),
   updateProduct: (id, data) => adminHttp.put(`/products/${id}`, data),
   deleteProduct: (id) => adminHttp.delete(`/products/${id}`),
-  // Product Categories
-  listProductCategories: () => adminHttp.get("/products/categories", { params: { all: "true" } }),
-  createProductCategory: (data) => adminHttp.post("/products/categories", data),
-  deleteProductCategory: (id) => adminHttp.delete(`/products/categories/${id}`),
-  // Restaurants
+
+  listProductCategories: () =>
+    adminHttp.get("/products/categories", {
+      params: { all: "true" },
+    }),
+  createProductCategory: (data) =>
+    adminHttp.post("/products/categories", data),
+  deleteProductCategory: (id) =>
+    adminHttp.delete(`/products/categories/${id}`),
+
   listRestaurants: (params) =>
-    adminHttp.get("/restaurants", { params: { ...params, include_hidden: "true" } }),
+    adminHttp.get("/restaurants", {
+      params: { ...params, include_hidden: "true" },
+    }),
   createRestaurant: (data) => adminHttp.post("/restaurants", data),
-  updateRestaurant: (id, data) => adminHttp.put(`/restaurants/${id}`, data),
+  updateRestaurant: (id, data) =>
+    adminHttp.put(`/restaurants/${id}`, data),
   deleteRestaurant: (id) => adminHttp.delete(`/restaurants/${id}`),
-  // Food Categories & Items
+
   listFoodCategories: () => adminHttp.get("/food/categories"),
-  createFoodCategory: (data) => adminHttp.post("/food/categories", data),
-  deleteFoodCategory: (id) => adminHttp.delete(`/food/categories/${id}`),
+  createFoodCategory: (data) =>
+    adminHttp.post("/food/categories", data),
+  deleteFoodCategory: (id) =>
+    adminHttp.delete(`/food/categories/${id}`),
+
   listFoodItems: (params) =>
-    adminHttp.get("/food", { params: { ...params, include_hidden: "true" } }),
+    adminHttp.get("/food", {
+      params: { ...params, include_hidden: "true" },
+    }),
   createFoodItem: (data) => adminHttp.post("/food", data),
   updateFoodItem: (id, data) => adminHttp.put(`/food/${id}`, data),
   deleteFoodItem: (id) => adminHttp.delete(`/food/${id}`),
-  // Orders
+
   listOrders: (params) => adminHttp.get("/admin/orders", { params }),
-  updateOrderStatus: (id, status) => adminHttp.put(`/admin/orders/${id}/status`, { status }),
-  // Users
+  updateOrderStatus: (id, status) =>
+    adminHttp.put(`/admin/orders/${id}/status`, { status }),
+
   listUsers: (params) => adminHttp.get("/admin/users", { params }),
   getUser: (id) => adminHttp.get(`/admin/users/${id}`),
-  updateUser: (id, data) => adminHttp.put(`/admin/users/${id}`, data),
+  updateUser: (id, data) =>
+    adminHttp.put(`/admin/users/${id}`, data),
 };
